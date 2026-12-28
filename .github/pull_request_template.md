@@ -7,7 +7,7 @@
 ## Type of Change
 - [ ] Shell & Terminal Config (`.config/zsh/`, `.config/tmux/`, `.config/oh-my-posh/`, `.zshenv`)
 - [ ] Editor Config (`.config/helix/`, `.config/vim/`)
-- [ ] Git & SSH Config / Global Hooks (`.config/git/`, `.config/ssh/`)
+- [ ] Git, SSH & Package Cooldown (`.config/git/`, `.config/ssh/`, `.config/uv/`)
 - [ ] Global Agent Rules & Skills (`.config/agents/`, `.config/gemini/`, `.agents/`, `AGENTS.md`)
 - [ ] Lifecycle, Installer & Notes (`Makefile`, `README.md`, `notes/`, `.github/`)
 

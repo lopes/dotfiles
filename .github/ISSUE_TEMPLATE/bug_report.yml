@@ -13,7 +13,7 @@ body:
       options:
         - "Zsh, Tmux & Prompt Configuration (.config/zsh/, .config/tmux/, .config/oh-my-posh/, .zshenv)"
         - "Editor & LSP Configuration (.config/helix/, .config/vim/)"
-        - "Git, SSH & Global Gitleaks Hooks (.config/git/, .config/ssh/)"
+        - "Git, SSH, Package Cooldown & Global Hooks (.config/git/, .config/ssh/, .config/uv/)"
         - "Global AI Agent Rules & Skills (.config/agents/, .agents/, AGENTS.md)"
         - "Makefile Lifecycle & Notes (`make bootstrap` / `make install` / `make doctor` / `make check` / `notes/`)"
     validations:

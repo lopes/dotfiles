@@ -1,0 +1,3 @@
+# Supply-chain cooldown: refuse Python packages published within the last 7 days
+# (mitigates slopsquatting and zero-day PyPI maintainer takeovers across all shells/agents).
+exclude-newer = "7 days"

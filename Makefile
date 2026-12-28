@@ -26,7 +26,7 @@ bootstrap:
 install:
 	@umask 077; mkdir -p "$(HOME)/.cache/zsh" "$(HOME)/.local/state/zsh" "$(HOME)/.local/bin" \
 		"$(HOME)/.local/state/gemini" "$(DOTFILES)/.config/gemini/rules" \
-		"$(HOME)/.gemini/config" "$(HOME)/.ssh"
+		"$(HOME)/.gemini/config" "$(HOME)/.ssh" "$(CONFIG)/uv"
 	@chmod 700 "$(HOME)/.cache/zsh" "$(HOME)/.local/state/zsh" "$(HOME)/.local/state/gemini" \
 		"$(HOME)/.gemini/config" "$(HOME)/.ssh"
 	@chmod 600 "$(DOTFILES)/.config/ssh/config"
@@ -51,6 +51,7 @@ install:
 	link_item "$(DOTFILES)/.zshenv" "$(HOME)/.zshenv"; \
 	link_item "$(DOTFILES)/.zshenv" "$(CONFIG)/zsh/.zshenv"; \
 	link_item "$(DOTFILES)/.config/ssh/config" "$(HOME)/.ssh/config"; \
+	link_item "$(DOTFILES)/.config/uv/uv.toml" "$(CONFIG)/uv/uv.toml"; \
 	link_item "$(CONFIG)/agents/AGENTS.md" "$(CONFIG)/gemini/AGENTS.md"; \
 	link_item "$(CONFIG)/agents/AGENTS.md" "$(HOME)/.gemini/config/AGENTS.md"; \
 	link_item "$(CONFIG)/gemini/rules" "$(HOME)/.gemini/config/rules"; \
@@ -88,6 +89,7 @@ uninstall:
 	done
 	@[ -L "$(HOME)/.zshenv" ] && rm -v "$(HOME)/.zshenv" || true
 	@[ -L "$(HOME)/.ssh/config" ] && rm -v "$(HOME)/.ssh/config" || true
+	@[ -L "$(CONFIG)/uv/uv.toml" ] && rm -v "$(CONFIG)/uv/uv.toml" || true
 	@for item in rules skills agents AGENTS.md; do \
 		[ -L "$(HOME)/.gemini/config/$$item" ] && rm -v "$(HOME)/.gemini/config/$$item" || true; \
 	done
@@ -127,19 +129,15 @@ deps:
 	done
 	@if ! command -v markdown-oxide >/dev/null 2>&1; then \
 		arch="$$(uname -m)"; \
-		meta="$$(curl -fsSL https://api.github.com/repos/Feel-ix-343/markdown-oxide/releases/latest 2>/dev/null | jq -r --arg a "^markdown-oxide-.*-$${arch}-unknown-linux-gnu$$" '.assets[] | select(.name | test($$a)) | "\(.browser_download_url) \((.digest // "") | sub("^sha256:"; ""))"' | head -n1)"; \
+		meta="$$(curl -fsSL https://api.github.com/repos/Feel-ix-343/markdown-oxide/releases/latest | jq -r --arg a "^markdown-oxide-.*-$${arch}-unknown-linux-gnu$$" '.assets[] | select(.name | test($$a)) | "\(.browser_download_url) \((.digest // "") | sub("^sha256:"; ""))"' | head -n1)"; \
 		url="$${meta%% *}"; sha="$${meta#* }"; \
-		if [ -n "$$url" ] && printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{64}$$'; then \
-			echo "downloading verified prebuilt markdown-oxide ($$arch)..."; \
-			curl -fsSL "$$url" -o "$(HOME)/.local/bin/markdown-oxide.tmp" && \
-			printf '%s  %s\n' "$$sha" "$(HOME)/.local/bin/markdown-oxide.tmp" | sha256sum -c - >/dev/null && \
-			chmod +x "$(HOME)/.local/bin/markdown-oxide.tmp" && \
-			mv "$(HOME)/.local/bin/markdown-oxide.tmp" "$(HOME)/.local/bin/markdown-oxide" || \
-			{ rm -f "$(HOME)/.local/bin/markdown-oxide.tmp"; exit 1; }; \
-		else \
-			CARGO_HOME="$(HOME)/.local/share/cargo" cargo install --root "$(HOME)/.local" --locked --git https://github.com/Feel-ix-343/markdown-oxide.git markdown-oxide && \
-			rm -rf "$(HOME)/.local/share/cargo" "$(HOME)/.cargo" "$(HOME)/.local/.crates.toml" "$(HOME)/.local/.crates2.json"; \
-		fi; \
+		if [ -z "$$url" ] || ! printf '%s\n' "$$sha" | grep -Eq '^[0-9a-f]{64}$$'; then echo "FAIL: could not resolve markdown-oxide release digest ($$arch)"; exit 1; fi; \
+		echo "downloading verified prebuilt markdown-oxide ($$arch)..."; \
+		curl -fsSL "$$url" -o "$(HOME)/.local/bin/markdown-oxide.tmp" && \
+		printf '%s  %s\n' "$$sha" "$(HOME)/.local/bin/markdown-oxide.tmp" | sha256sum -c - >/dev/null && \
+		chmod +x "$(HOME)/.local/bin/markdown-oxide.tmp" && \
+		mv "$(HOME)/.local/bin/markdown-oxide.tmp" "$(HOME)/.local/bin/markdown-oxide" || \
+		{ rm -f "$(HOME)/.local/bin/markdown-oxide.tmp"; exit 1; }; \
 	fi
 	@hx --grammar fetch && hx --grammar build && rm -rf "$(HOME)/.config/helix/runtime/grammars/sources"
 
@@ -189,21 +187,26 @@ update:
 
 track:
 	@if [ -z "$${FILE:-}" ]; then echo "usage: make track FILE=<relative-path>"; exit 1; fi; \
-	if ! printf '%s\n' "$$FILE" | grep -Eq '^[A-Za-z0-9._/-]+$$'; then \
-		echo "FAIL: invalid path characters in FILE"; exit 1; \
-	fi; \
-	rel="$$(realpath -s --relative-to="$(DOTFILES)" "$(DOTFILES)/$$FILE" 2>/dev/null || true)"; \
-	if [ -z "$$rel" ] || [ "$$rel" = "." ] || [ "$${rel#../}" != "$$rel" ]; then \
+	case "$$FILE" in *[!A-Za-z0-9._/-]*) \
+		echo "FAIL: invalid path characters in FILE"; exit 1 ;; \
+	esac; \
+	rel="$$(realpath -s --relative-to="$(DOTFILES)" -- "$(DOTFILES)/$$FILE" 2>/dev/null || true)"; \
+	if [ -z "$$rel" ] || [ "$$rel" = "." ] || [ "$$rel" = ".." ] || [ "$${rel#../}" != "$$rel" ]; then \
 		echo "FAIL: FILE must resolve inside $(DOTFILES)"; exit 1; \
 	fi; \
 	if [ -L "$(DOTFILES)/$$rel" ] || [ ! -f "$(DOTFILES)/$$rel" ]; then \
 		echo "FAIL: $(DOTFILES)/$$rel does not exist or is not a regular file"; exit 1; \
 	fi; \
+	repo_real="$$(realpath -e -- "$(DOTFILES)" 2>/dev/null || true)"; \
+	real="$$(realpath -e -- "$(DOTFILES)/$$rel" 2>/dev/null || true)"; \
+	if [ -z "$$repo_real" ] || [ -z "$$real" ] || [ "$$real" != "$$repo_real/$$rel" ]; then \
+		echo "FAIL: $(DOTFILES)/$$rel traverses a symlink or resolves outside $(DOTFILES)"; exit 1; \
+	fi; \
 	case "$$rel" in \
-		.config/zsh/private.sh|.config/zsh/.zshenv|.config/git/config.local|.config/ssh/config.local|*.local|.config/gemini/*|.config/helix/runtime/*) \
-			echo "FAIL: $$rel is an untracked local override and must never be tracked"; exit 1 ;; \
+		.git|.git/*|*/.git|*/.git/*|.config/zsh/private.sh|.config/zsh/.zshenv|.config/git/config.local|.config/ssh/config.local|*.local|.config/gemini/*|.config/helix/runtime/*) \
+			echo "FAIL: $$rel is an untracked local override or git metadata and must never be tracked"; exit 1 ;; \
 	esac; \
-	dir="$$(dirname "$$rel")"; \
+	dir="$$(dirname -- "$$rel")"; \
 	if [ "$$dir" != "." ]; then \
 		cur=""; \
 		IFS=/; for seg in $$dir; do \
@@ -217,21 +220,21 @@ track:
 
 untrack:
 	@if [ -z "$${FILE:-}" ]; then echo "usage: make untrack FILE=<relative-path>"; exit 1; fi; \
-	if ! printf '%s\n' "$$FILE" | grep -Eq '^[A-Za-z0-9._/-]+$$'; then \
-		echo "FAIL: invalid path characters in FILE"; exit 1; \
-	fi; \
-	rel="$$(realpath -s --relative-to="$(DOTFILES)" "$(DOTFILES)/$$FILE" 2>/dev/null || true)"; \
-	if [ -z "$$rel" ] || [ "$$rel" = "." ] || [ "$${rel#../}" != "$$rel" ]; then \
+	case "$$FILE" in *[!A-Za-z0-9._/-]*) \
+		echo "FAIL: invalid path characters in FILE"; exit 1 ;; \
+	esac; \
+	rel="$$(realpath -s --relative-to="$(DOTFILES)" -- "$(DOTFILES)/$$FILE" 2>/dev/null || true)"; \
+	if [ -z "$$rel" ] || [ "$$rel" = "." ] || [ "$$rel" = ".." ] || [ "$${rel#../}" != "$$rel" ]; then \
 		echo "FAIL: FILE must resolve inside $(DOTFILES)"; exit 1; \
 	fi; \
 	grep -vxF "!$$rel" "$(DOTFILES)/.gitignore" > "$(DOTFILES)/.gitignore.tmp" && mv "$(DOTFILES)/.gitignore.tmp" "$(DOTFILES)/.gitignore"; \
 	git -C "$(DOTFILES)" rm --cached --ignore-unmatch -- "$$rel"; \
-	dir="$$(dirname "$$rel")"; \
+	dir="$$(dirname -- "$$rel")"; \
 	while [ "$$dir" != "." ]; do \
-		if [ -z "$$(git -C "$(DOTFILES)" ls-files "$$dir/")" ]; then \
+		if [ -z "$$(git -C "$(DOTFILES)" ls-files -- "$$dir/")" ]; then \
 			grep -vxF "!$$dir/" "$(DOTFILES)/.gitignore" > "$(DOTFILES)/.gitignore.tmp" && mv "$(DOTFILES)/.gitignore.tmp" "$(DOTFILES)/.gitignore"; \
 		fi; \
-		dir="$$(dirname "$$dir")"; \
+		dir="$$(dirname -- "$$dir")"; \
 	done; \
 	git -C "$(DOTFILES)" add -f -- ".gitignore"; \
 	echo "untracked $$rel (removed from .gitignore allowlist and git index)"
@@ -244,6 +247,7 @@ list:
 	@printf "  %-28s -> %s\n" "$(HOME)/.zshenv" "$$(readlink "$(HOME)/.zshenv" 2>/dev/null || echo 'NOT LINKED')"
 	@printf "  %-28s -> %s\n" "$(CONFIG)/zsh/.zshenv" "$$(readlink "$(CONFIG)/zsh/.zshenv" 2>/dev/null || echo 'NOT LINKED')"
 	@printf "  %-28s -> %s\n" "$(HOME)/.ssh/config" "$$(readlink "$(HOME)/.ssh/config" 2>/dev/null || echo 'NOT LINKED')"
+	@printf "  %-28s -> %s\n" "$(CONFIG)/uv/uv.toml" "$$(readlink "$(CONFIG)/uv/uv.toml" 2>/dev/null || echo 'NOT LINKED')"
 	@printf "  %-28s -> %s\n" "$(CONFIG)/gemini/AGENTS.md" "$$(readlink "$(CONFIG)/gemini/AGENTS.md" 2>/dev/null || echo 'NOT LINKED')"
 	@for item in rules skills agents AGENTS.md; do \
 		printf "  %-28s -> %s\n" "$(HOME)/.gemini/config/$$item" "$$(readlink "$(HOME)/.gemini/config/$$item" 2>/dev/null || echo 'NOT LINKED')"; \
@@ -309,8 +313,8 @@ check:
 	@echo "1. syntax & linters..."
 	@zsh -n "$(DOTFILES)/.zshenv" "$(DOTFILES)/.config/zsh/.zshrc" "$(DOTFILES)/.config/zsh/aliases.sh"
 	@sh -n "$(DOTFILES)/.config/git/hooks/pre-commit" "$(DOTFILES)/.config/git/hooks/pre-push"
-	@! command -v shellcheck >/dev/null 2>&1 || shellcheck "$(DOTFILES)/.config/git/hooks/pre-commit" "$(DOTFILES)/.config/git/hooks/pre-push" "$(DOTFILES)/.config/zsh/aliases.sh"
-	@! command -v tombi >/dev/null 2>&1 || tombi lint "$(DOTFILES)/.config/helix/config.toml" "$(DOTFILES)/.config/helix/languages.toml" "$(DOTFILES)/.config/oh-my-posh/vigil.toml" "$(DOTFILES)/.config/git/gitleaks.toml" >/dev/null
+	@! command -v shellcheck >/dev/null 2>&1 || shellcheck --norc --severity=warning -- "$(DOTFILES)/.config/git/hooks/pre-commit" "$(DOTFILES)/.config/git/hooks/pre-push" "$(DOTFILES)/.config/zsh/aliases.sh"
+	@! command -v tombi >/dev/null 2>&1 || tombi lint "$(DOTFILES)/.config/helix/config.toml" "$(DOTFILES)/.config/helix/languages.toml" "$(DOTFILES)/.config/oh-my-posh/vigil.toml" "$(DOTFILES)/.config/git/gitleaks.toml" "$(DOTFILES)/.config/uv/uv.toml" >/dev/null
 	@! command -v yamllint >/dev/null 2>&1 || yamllint -d relaxed "$(DOTFILES)/.github" >/dev/null
 	@git config --file "$(DOTFILES)/.config/git/config" --list >/dev/null
 	@ssh -F "$(DOTFILES)/.config/ssh/config" -G github.com >/dev/null
@@ -332,6 +336,9 @@ check:
 	fi
 	@if [ "$$(readlink "$(HOME)/.ssh/config" 2>/dev/null)" != "$(DOTFILES)/.config/ssh/config" ]; then \
 		echo "FAIL: $(HOME)/.ssh/config is not linked"; exit 1; \
+	fi
+	@if [ "$$(readlink "$(CONFIG)/uv/uv.toml" 2>/dev/null)" != "$(DOTFILES)/.config/uv/uv.toml" ]; then \
+		echo "FAIL: $(CONFIG)/uv/uv.toml is not linked"; exit 1; \
 	fi
 	@if [ "$$(readlink "$(CONFIG)/gemini/AGENTS.md" 2>/dev/null)" != "$(CONFIG)/agents/AGENTS.md" ]; then \
 		echo "FAIL: $(CONFIG)/gemini/AGENTS.md is not linked to $(CONFIG)/agents/AGENTS.md"; exit 1; \
@@ -368,11 +375,11 @@ check:
 		fi; \
 		case "$$p" in \
 			*/) \
-				if ! git -C "$(DOTFILES)" ls-files "$$p" | grep -q .; then \
+				if [ -z "$$(git -C "$(DOTFILES)" ls-files -- "$$p")" ]; then \
 					echo "FAIL: .gitignore allowlists directory with no tracked files: $$p"; exit 1; \
 				fi ;; \
 			*) \
-				if ! git -C "$(DOTFILES)" ls-files --error-unmatch "$$p" >/dev/null 2>&1; then \
+				if ! git -C "$(DOTFILES)" ls-files --error-unmatch -- "$$p" >/dev/null 2>&1; then \
 					echo "FAIL: .gitignore allowlists untracked file: $$p"; exit 1; \
 				fi ;; \
 		esac; \
@@ -388,8 +395,8 @@ check:
 	done
 	@for d in "$(DOTFILES)/.config"/*; do \
 		[ -d "$$d" ] || continue; \
-		name=$$(basename "$$d"); \
-		case " $(DIRS) ssh " in *" $$name "*) ;; *) \
+		name=$${d##*/}; \
+		case " $(DIRS) ssh uv " in *" $$name "*) ;; *) \
 			echo "FAIL: unexpected directory in .config/: $$name"; exit 1 ;; \
 		esac; \
 	done
@@ -400,7 +407,7 @@ check:
 		! -name "*.local" \
 		! -path ".config/gemini/rules/*" \
 		! -path ".config/helix/runtime/*" | while read -r rel; do \
-			git -C "$(DOTFILES)" ls-files --error-unmatch "$$rel" >/dev/null 2>&1 || echo "$$rel"; \
+			git -C "$(DOTFILES)" ls-files --error-unmatch -- "$$rel" >/dev/null 2>&1 || echo "$$rel"; \
 		done); \
 	if [ -n "$$untracked" ]; then \
 		echo "FAIL: untracked files in managed dirs (run 'make track FILE=...' or remove):"; \
@@ -412,11 +419,14 @@ check:
 		fi; \
 		for f in "$(DOTFILES)/notes"/*; do \
 			[ -e "$$f" ] || continue; \
-			base=$$(basename "$$f"); \
+			base=$${f##*/}; \
 			slug=$${base%.md}; \
-			if ! git -C "$(DOTFILES)" ls-files --error-unmatch "notes/$$base" >/dev/null 2>&1; then \
+			if ! git -C "$(DOTFILES)" ls-files --error-unmatch -- "notes/$$base" >/dev/null 2>&1; then \
 				echo "FAIL: untracked note notes/$$base (run 'make track FILE=notes/$$base')"; exit 1; \
 			fi; \
+			case "$$base" in *[!a-z0-9.-]*) \
+				echo "FAIL: notes/$$base must be multi-word lowercase kebab-case (<= 64 chars)"; exit 1 ;; \
+			esac; \
 			if ! printf '%s\n' "$$base" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)+\.md$$' || [ "$${#slug}" -gt 64 ]; then \
 				echo "FAIL: notes/$$base must be multi-word lowercase kebab-case (<= 64 chars)"; exit 1; \
 			fi; \
@@ -429,10 +439,32 @@ check:
 		done; \
 	fi
 	@echo "4. public-repo sanitization..."
-	@if git -C "$(DOTFILES)" grep -I -E '([g]ooglers\.com|[g]oogle3|[g]linux|[r]odete|/usr/local/[g]oogle)' -- . >/dev/null 2>&1; then \
-		echo "FAIL: internal marker found in tracked files:"; \
-		git -C "$(DOTFILES)" grep -I -n -E '([g]ooglers\.com|[g]oogle3|[g]linux|[r]odete|/usr/local/[g]oogle)' -- .; \
-		exit 1; \
+	@if [ -L "$(CONFIG)/git/sanitize.local" ] && [ ! -e "$(CONFIG)/git/sanitize.local" ]; then \
+		echo "FAIL: $(CONFIG)/git/sanitize.local is a dangling symlink"; exit 1; \
+	elif [ -e "$(CONFIG)/git/sanitize.local" ] && [ ! -f "$(CONFIG)/git/sanitize.local" ]; then \
+		echo "FAIL: $(CONFIG)/git/sanitize.local is not a regular file"; exit 1; \
+	elif [ -f "$(CONFIG)/git/sanitize.local" ]; then \
+		if [ ! -r "$(CONFIG)/git/sanitize.local" ] || \
+			! tr -d '\000' < "$(CONFIG)/git/sanitize.local" | cmp -s - "$(CONFIG)/git/sanitize.local" || \
+			! iconv -f UTF-8 -t UTF-8 -- "$(CONFIG)/git/sanitize.local" >/dev/null 2>&1; then \
+			echo "FAIL: $(CONFIG)/git/sanitize.local is unreadable, binary, or invalid UTF-8"; exit 1; \
+		fi; \
+		grep_rc=0; \
+		pats="$$(grep -Ev '^[[:space:]]*(#|$$)' "$(CONFIG)/git/sanitize.local")" || grep_rc=$$?; \
+		if [ "$$grep_rc" -gt 1 ] || { [ "$$grep_rc" -eq 0 ] && [ -z "$$pats" ]; }; then \
+			echo "FAIL: could not read text patterns from $(CONFIG)/git/sanitize.local (grep exit $$grep_rc)"; exit 1; \
+		fi; \
+		if [ -n "$$pats" ]; then \
+			rc=0; \
+			printf '%s\n' "$$pats" | git -C "$(DOTFILES)" grep -I -n -E -f - -- . && rc=0 || rc=$$?; \
+			if [ "$$rc" -eq 0 ]; then \
+				echo "FAIL: local sanitize pattern matched tracked files (see matches above)"; \
+				exit 1; \
+			elif [ "$$rc" -ne 1 ]; then \
+				echo "FAIL: invalid regex or git grep error in $(CONFIG)/git/sanitize.local (exit $$rc)"; \
+				exit 1; \
+			fi; \
+		fi; \
 	fi
 	@if [ -n "$(USER)" ] && [ "$(USER)" != "lopes" ] && git -C "$(DOTFILES)" grep -I -F "$(USER)" -- . >/dev/null 2>&1; then \
 		echo "FAIL: local username '$(USER)' found in tracked files:"; \

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Global git pre-push hook: deterministic commit-range secret scan via gitleaks + repo hook chaining.
+# Global git pre-push hook: deterministic full-history secret scan via gitleaks + repo hook chaining.
 set -eu
 
 if [ "${SKIP_GITLEAKS:-0}" = "1" ]; then
