@@ -53,3 +53,5 @@
 !README.md
 !notes/
 !notes/logitech-keyboard-on-chromeos-configuration.md
+!.config/uv/
+!.config/uv/uv.toml

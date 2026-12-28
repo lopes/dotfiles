@@ -13,8 +13,8 @@ Minimalist Linux configuration files built around standard Unix tools, terminal-
 
 | Pillar | What Lives There | How It Is Managed |
 | :--- | :--- | :--- |
-| **1. Configurations** (~90% tracked, ~10% local overrides) | Shell (`.zshenv`, `zsh`), multiplexer (`tmux`), editors (`helix`, `vim`), prompt (`oh-my-posh`), VCS/SSH (`git`, `ssh`), and global AI rules (`agents`, `gemini`). | Tracked in git and live-symlinked via `make install` (pre-existing conflicting files are backed up to `~/.local/state/dotfiles/backups/<timestamp>/`). Machine-specific ~10% lives in untracked local hooks (`~/.config/zsh/private.sh`, `~/.ssh/config.local`, `~/.config/git/config.local`, `~/.config/gemini/rules/`). |
-| **2. Tools & Binaries** | System packages (`apt`), prompt (`oh-my-posh`), Python/LSP/linter stack (`uv` + `uv tool`), `markdown-oxide` (prebuilt GitHub release binary with `cargo` fallback), and compiled Helix Tree-sitter grammars (`.so`). | Never committed to git. Installed idempotently via `make deps` and upgraded across all layers via `make update` (`update-system`). |
+| **1. Configurations** (~90% tracked, ~10% local overrides) | Shell (`.zshenv`, `zsh`), multiplexer (`tmux`), editors (`helix`, `vim`), prompt (`oh-my-posh`), VCS/SSH (`git`, `ssh`), package cooldown (`uv`), and global AI rules (`agents`, `gemini`). | Tracked in git and live-symlinked via `make install` (pre-existing conflicting files are backed up to `~/.local/state/dotfiles/backups/<timestamp>/`). Machine-specific ~10% lives in untracked local hooks (`~/.config/zsh/private.sh`, `~/.ssh/config.local`, `~/.config/git/config.local`, `~/.config/gemini/rules/`). |
+| **2. Tools & Binaries** | System packages (`apt`), prompt (`oh-my-posh`), Python/LSP/linter stack (`uv` + `uv tool`), `markdown-oxide` (SHA256-verified GitHub release binary), and compiled Helix Tree-sitter grammars (`.so`). | Never committed to git. Installed idempotently via `make deps` and upgraded across all layers via `make update` (`update-system`). |
 | **3. Secrets & Credentials** | SSH auth & signing keys (`~/.ssh/github_ed25519*`, `~/.ssh/github_signing_ed25519*`, `~/.ssh/allowed_signers`), `gh` session (`~/.config/gh/hosts.yml`), and tokens/vars in `~/.config/zsh/private.sh` (`chmod 600`). | Never tracked (enforced by `.gitignore` `*` allowlist and global `gitleaks` hooks). Restored from an out-of-band vault; `make install` scaffolds `private.sh` and auto-derives `~/.ssh/allowed_signers` from `github_signing_ed25519.pub`, and `make doctor` audits readiness. |
 | **4. Notes & Lessons Learned** | Hardware firmware modes, OS modifier remappings, and non-config troubleshooting tips. | Tracked as flat CommonMark files under [`notes/<slug>.md`](notes/), allowlisted via `make track FILE=notes/<slug>.md`, and verified by `make check`. |
 
@@ -43,7 +43,7 @@ The development environment is terminal-native (`tmux` + `hx`) so it runs identi
 | **Formatters** | Deterministic code formatting triggered automatically on save in Helix. | `ruff format` (Python), `shfmt` (Shell), `gofmt` (Go), `rustfmt` (Rust), `clang-format` (C/C++), `tombi format` (TOML) |
 
 ### 3. Managing the Repo
-`make install` creates symlinks from `~/.config/<tool>` (plus `~/.zshenv`, `~/.config/zsh/.zshenv`, `~/.ssh/config`, `~/.config/gemini/AGENTS.md`, `~/.gemini/config/{AGENTS.md,agents,rules,skills}`, and `~/.local/bin/fd`) directly into this repo. Editing either path edits the same file.
+`make install` creates symlinks from `~/.config/<tool>` (plus `~/.zshenv`, `~/.config/zsh/.zshenv`, `~/.ssh/config`, `~/.config/uv/uv.toml`, `~/.config/gemini/AGENTS.md`, `~/.gemini/config/{AGENTS.md,agents,rules,skills}`, and `~/.local/bin/fd`) directly into this repo. Editing either path edits the same file.
 
 | Command | Action |
 | :--- | :--- |
