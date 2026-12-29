@@ -55,3 +55,5 @@
 !notes/logitech-keyboard-on-chromeos-configuration.md
 !.config/uv/
 !.config/uv/uv.toml
+!.config/agents/skills/repo-hygiene/
+!.config/agents/skills/repo-hygiene/SKILL.md
